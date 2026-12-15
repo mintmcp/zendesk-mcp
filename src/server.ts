@@ -450,15 +450,21 @@ function createServer(): McpServer {
     "list_view_tickets",
     {
       description:
-        "List the tickets in a Zendesk view, following the view's own conditions. Returns up to 100 tickets per page; keep paging while next_page is not null.",
+        "List the tickets in a Zendesk view, following the view's own conditions. Returns up to 100 tickets per page; keep paging while next_page is not null. Read every page before changing any ticket, because tickets that leave the view shift later pages and get skipped. A 404 on page 2 or later means there are no more pages.",
       inputSchema: ListViewTicketsInput,
       outputSchema: GetTicketsOutput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ view_id, page }) => {
       const raw = (await listViewTickets(view_id, { page })) as any;
+      if (!Array.isArray(raw?.tickets)) {
+        throw new Error(
+          "Unexpected response from Zendesk views: expected a tickets array. The request may " +
+            "have been intercepted by a proxy or the domain may be misconfigured."
+        );
+      }
       const data = {
-        tickets: (raw.tickets ?? []).map(shapeTicketSummary),
+        tickets: raw.tickets.map(shapeTicketSummary),
         ...pagination(raw),
       };
       return structured(data);
@@ -531,7 +537,7 @@ function createServer(): McpServer {
     "get_ticket_comments",
     {
       description:
-        "Retrieve comments for a ticket with pagination. Includes attachment metadata (use attachment id with get_ticket_attachment). To find the requester's latest update, use sort_order desc and take the first comment whose author_id equals the ticket's requester_id; the newest comment may be an agent reply or internal note.",
+        "Retrieve comments for a ticket with pagination. Includes attachment metadata (use attachment id with get_ticket_attachment). To find the requester's latest update, use sort_order desc and take the first comment whose author_id equals the ticket's requester_id; the newest comment may be an agent reply or internal note. If none match, check the next page.",
       inputSchema: GetTicketCommentsInput,
       outputSchema: GetTicketCommentsOutput,
       annotations: { readOnlyHint: true, openWorldHint: true },
