@@ -371,9 +371,23 @@ export async function listTickets(params: {
   });
 }
 
+export async function listViewTickets(
+  viewId: number,
+  params?: { page?: number }
+): Promise<unknown> {
+  return zendeskRequest({
+    method: "GET",
+    path: `/api/v2/views/${viewId}/tickets.json`,
+    query: {
+      page: params?.page ?? 1,
+      per_page: 100,
+    },
+  });
+}
+
 export async function getTicketComments(
   ticketId: number,
-  params?: { page?: number }
+  params?: { page?: number; sort_order?: "asc" | "desc" }
 ): Promise<unknown> {
   const perPage = 5;
   return zendeskRequest({
@@ -382,6 +396,7 @@ export async function getTicketComments(
     query: {
       page: params?.page ?? 1,
       per_page: perPage,
+      sort_order: params?.sort_order,
     },
   });
 }
