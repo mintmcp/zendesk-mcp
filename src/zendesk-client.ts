@@ -373,16 +373,26 @@ export async function listTickets(params: {
 
 export async function listViewTickets(
   viewId: number,
-  params?: { page?: number }
-): Promise<unknown> {
-  return zendeskRequest({
+  cursor?: string
+): Promise<{ tickets: unknown[]; nextCursor: string | null }> {
+  const res = await zendeskRequest<{
+    tickets?: unknown[];
+    meta?: { has_more?: boolean; after_cursor?: string | null };
+  }>({
     method: "GET",
     path: `/api/v2/views/${viewId}/tickets.json`,
-    query: {
-      page: params?.page ?? 1,
-      per_page: 100,
-    },
+    query: { "page[size]": 100, "page[after]": cursor },
   });
+  if (!Array.isArray(res?.tickets)) {
+    throw new Error(
+      "Unexpected response from Zendesk views: expected a tickets array. The request may " +
+        "have been intercepted by a proxy or the domain may be misconfigured."
+    );
+  }
+  return {
+    tickets: res.tickets,
+    nextCursor: res.meta?.has_more ? res.meta.after_cursor ?? null : null,
+  };
 }
 
 export async function getTicketComments(

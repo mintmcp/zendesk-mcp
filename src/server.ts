@@ -311,7 +311,15 @@ const GetTicketsOutput = {
 
 const ListViewTicketsInput = {
       view_id: z.number().int().positive().describe("The ID of the view, as shown in its Zendesk URL"),
-      page: z.number().int().positive().optional().describe("Page number (1-based)"),
+      cursor: z
+        .string()
+        .optional()
+        .describe("next_cursor from the previous call. Omit for the first page"),
+};
+
+const ListViewTicketsOutput = {
+      tickets: z.array(z.object(TicketSummaryShape)),
+      next_cursor: z.string().nullable(),
 };
 
 const SearchTicketsInput = {
@@ -450,24 +458,14 @@ function createServer(): McpServer {
     "list_view_tickets",
     {
       description:
-        "List the tickets in a Zendesk view, following the view's own conditions. Returns up to 100 tickets per page; keep paging while next_page is not null. Read every page before changing any ticket, because tickets that leave the view shift later pages and get skipped. A 404 on page 2 or later means there are no more pages.",
+        "List the tickets in a Zendesk view, following the view's own conditions. Returns up to 100 tickets per page; while next_cursor is not null, call again with it as cursor. Prefer listing every page before changing tickets, because changes made while paging can make the list inaccurate.",
       inputSchema: ListViewTicketsInput,
-      outputSchema: GetTicketsOutput,
+      outputSchema: ListViewTicketsOutput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ view_id, page }) => {
-      const raw = (await listViewTickets(view_id, { page })) as any;
-      if (!Array.isArray(raw?.tickets)) {
-        throw new Error(
-          "Unexpected response from Zendesk views: expected a tickets array. The request may " +
-            "have been intercepted by a proxy or the domain may be misconfigured."
-        );
-      }
-      const data = {
-        tickets: raw.tickets.map(shapeTicketSummary),
-        ...pagination(raw),
-      };
-      return structured(data);
+    async ({ view_id, cursor }) => {
+      const { tickets, nextCursor } = await listViewTickets(view_id, cursor);
+      return structured({ tickets: tickets.map(shapeTicketSummary), next_cursor: nextCursor });
     }
   );
 
