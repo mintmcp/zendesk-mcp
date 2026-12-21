@@ -15,10 +15,11 @@ Streamable HTTP MCP server for Zendesk. Stateless — OAuth access token arrives
 
 - `get_ticket` — fetch a ticket by ID
 - `get_tickets` — paginated ticket list with sort (20/page)
+- `list_view_tickets` — tickets in a Zendesk view, following the view's own conditions (100/page, cursor paging)
 - `search_tickets` — Zendesk search syntax (20/page)
 - `search_users` — Zendesk user search syntax (20/page, max page 2, capped to limit directory enumeration); resolve an email to a `requester_id`. The query must be non-blank, at most 512 characters, and may not contain a `type:` term; results lag the index by about a minute. Note that Zendesk `email:` matching is **not** exact even when quoted (it also matches addresses starting with the value), so the caller must compare the returned `email` before trusting an id
 - `get_ticket_forms` — list configured ticket forms to discover `ticket_form_id` (20/page)
-- `get_ticket_comments` — comment thread with attachment metadata (5/page)
+- `get_ticket_comments` — comment thread with attachment metadata, oldest first unless `sort_order` is `desc` (5/page)
 - `get_ticket_attachment` — fetch image by attachment ID (jpeg/png/gif/webp, ≤10MB)
 - `list_macros` — paginated macro list, titles and IDs only (20/page)
 - `get_macro` — a macro's stored content; the comment is a template and may hold unresolved `{{placeholders}}` or Liquid tags

@@ -24,6 +24,7 @@ import {
   listMacros,
   listTicketForms,
   listTickets,
+  listViewTickets,
   requestContext,
   requiresAccessToken,
   responseIdFor,
@@ -308,6 +309,19 @@ const GetTicketsOutput = {
       ...PaginationShape,
 };
 
+const ListViewTicketsInput = {
+      view_id: z.number().int().positive().describe("The ID of the view, as shown in its Zendesk URL"),
+      cursor: z
+        .string()
+        .optional()
+        .describe("next_cursor from the previous call. Omit for the first page"),
+};
+
+const ListViewTicketsOutput = {
+      tickets: z.array(z.object(TicketSummaryShape)),
+      next_cursor: z.string().nullable(),
+};
+
 const SearchTicketsInput = {
       query: z.string().min(1).describe("Zendesk search query (type:ticket is added automatically)"),
       page: z.number().int().positive().optional().describe("Page number (1-based)"),
@@ -321,6 +335,10 @@ const SearchTicketsOutput = {
 const GetTicketCommentsInput = {
       ticket_id: z.number().int().positive().describe("The ID of the ticket"),
       page: z.number().int().positive().optional().describe("Page number (1-based)"),
+      sort_order: z
+        .enum(["asc", "desc"])
+        .optional()
+        .describe("Sort by creation date: asc is oldest first (default), desc is newest first"),
 };
 
 const GetTicketCommentsOutput = {
@@ -437,6 +455,21 @@ function createServer(): McpServer {
   );
 
   server.registerTool(
+    "list_view_tickets",
+    {
+      description:
+        "List the tickets in a Zendesk view, following the view's own conditions. Returns up to 100 tickets per page; while next_cursor is not null, call again with it as cursor. Prefer listing every page before changing tickets, because changes made while paging can make the list inaccurate.",
+      inputSchema: ListViewTicketsInput,
+      outputSchema: ListViewTicketsOutput,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ view_id, cursor }) => {
+      const { tickets, nextCursor } = await listViewTickets(view_id, cursor);
+      return structured({ tickets: tickets.map(shapeTicketSummary), next_cursor: nextCursor });
+    }
+  );
+
+  server.registerTool(
     "search_tickets",
     {
       description:
@@ -502,13 +535,13 @@ function createServer(): McpServer {
     "get_ticket_comments",
     {
       description:
-        "Retrieve comments for a ticket with pagination. Includes attachment metadata (use attachment id with get_ticket_attachment).",
+        "Retrieve comments for a ticket with pagination. Includes attachment metadata (use attachment id with get_ticket_attachment). To find the requester's latest update, use sort_order desc and take the first comment whose author_id equals the ticket's requester_id; the newest comment may be an agent reply or internal note. If none match, check the next page.",
       inputSchema: GetTicketCommentsInput,
       outputSchema: GetTicketCommentsOutput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ ticket_id, page }) => {
-      const raw = (await getTicketComments(ticket_id, { page })) as any;
+    async ({ ticket_id, page, sort_order }) => {
+      const raw = (await getTicketComments(ticket_id, { page, sort_order })) as any;
       const data = {
         comments: (raw.comments ?? []).map(shapeComment),
         ...pagination(raw),
